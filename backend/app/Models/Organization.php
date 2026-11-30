@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable(['name', 'slug', 'status', 'settings', 'created_by'])]
 class Organization extends Model
@@ -36,7 +37,59 @@ class Organization extends Model
     {
         return [
             'settings' => 'array',
+            'requires_payment' => 'boolean',
+            'paid_until' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether members may use the organization. Organizations that pay monthly keep access until their paid
+     * month ends plus a few grace days; organizations created by a super-admin never pay.
+     */
+    public function hasPaidAccess(): bool
+    {
+        if (! $this->requires_payment) {
+            return true;
+        }
+
+        return $this->paid_until !== null
+            && now()->lessThan($this->paid_until->copy()->addDays((int) config('billing.grace_days')));
+    }
+
+    /**
+     * The price of one month, for pages: a decimal string and an upper-case currency code.
+     *
+     * @return array{amount: string, currency: string}
+     */
+    public static function monthlyPrice(): array
+    {
+        return [
+            'amount' => number_format(config('billing.monthly_amount') / 100, 2, '.', ''),
+            'currency' => strtoupper(config('billing.currency')),
+        ];
+    }
+
+    /**
+     * Signed up but never paid: the first month is still waiting for payment.
+     */
+    public function isAwaitingFirstPayment(): bool
+    {
+        return $this->requires_payment && $this->paid_until === null;
+    }
+
+    /**
+     * A slug for a new organization: the name's slug, with -2, -3… added while it is taken.
+     */
+    public static function uniqueSlugFor(string $name): string
+    {
+        $base = Str::slug($name) ?: 'organization';
+        $slug = $base;
+
+        for ($suffix = 2; self::where('slug', $slug)->exists(); $suffix++) {
+            $slug = "{$base}-{$suffix}";
+        }
+
+        return $slug;
     }
 
     /**
@@ -136,6 +189,11 @@ class Organization extends Model
     public function invitations(): HasMany
     {
         return $this->hasMany(OrganizationInvitation::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrganizationPayment::class);
     }
 
     /**

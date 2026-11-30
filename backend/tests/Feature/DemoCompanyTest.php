@@ -47,6 +47,18 @@ class DemoCompanyTest extends TestCase
         $this->assertBalancesMatchMovements($organization);
     }
 
+    public function test_the_demo_company_is_paid_a_year_ahead_from_each_build(): void
+    {
+        $this->freezeSecond();
+
+        $this->artisan('biponon:demo')->assertSuccessful();
+
+        $organization = BuildDemoCompany::organization();
+        $this->assertTrue($organization->requires_payment);
+        $this->assertTrue($organization->paid_until->equalTo(now()->addYear()));
+        $this->assertTrue($organization->hasPaidAccess());
+    }
+
     public function test_fresh_rebuilds_the_demo_company_and_keeps_other_organizations(): void
     {
         $other = Organization::factory()->create();

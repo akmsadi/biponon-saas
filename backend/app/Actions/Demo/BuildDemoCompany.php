@@ -290,6 +290,8 @@ class BuildDemoCompany
             'status' => 'active',
             'created_by' => $admin->id,
         ]);
+        // Shown like a paying customer, a year ahead; the nightly rebuild keeps moving the date forward.
+        $this->organization->forceFill(['requires_payment' => true, 'paid_until' => $this->now->addYear()])->save();
 
         foreach (self::ACCOUNTS as $role => $account) {
             $this->users[$role] = $role === 'admin' ? $admin : $this->demoUser($account['name'], $account['email'], self::PASSWORD);
