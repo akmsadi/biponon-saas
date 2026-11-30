@@ -78,7 +78,10 @@ jobs:
           find ../release -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           git ls-files -z -- backend .cpanel.yml .github/deploy/auto-deploy.sh ':!backend/tests' \
             | rsync -a --from0 --files-from=- ./ ../release/
-          rsync -a backend/vendor/ ../release/backend/vendor/
+          # Package docs stay out: the server never reads them, and sample API keys in them (stripe-php's
+          # README) trip GitHub's secret scanning, which then refuses the push.
+          rsync -a --exclude='README*.md' --exclude='CHANGELOG*.md' --exclude='UPGRADE*.md' \
+            backend/vendor/ ../release/backend/vendor/
           rsync -a backend/public/build/ ../release/backend/public/build/
           cp .github/deploy/production.gitignore ../release/.gitignore
 
