@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable(['name', 'slug', 'status', 'settings', 'created_by'])]
 class Organization extends Model
@@ -36,7 +38,82 @@ class Organization extends Model
     {
         return [
             'settings' => 'array',
+            'requires_payment' => 'boolean',
+            'paid_until' => 'datetime',
+            'payment_reminder_sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether members may use the organization. Organizations that pay monthly keep access until their paid
+     * month ends plus a few grace days; organizations created by a super-admin never pay.
+     */
+    public function hasPaidAccess(): bool
+    {
+        if (! $this->requires_payment) {
+            return true;
+        }
+
+        return $this->paid_until !== null && now()->lessThan($this->graceEndsAt());
+    }
+
+    /**
+     * The price of one month, for pages: a decimal string and an upper-case currency code.
+     *
+     * @return array{amount: string, currency: string}
+     */
+    public static function monthlyPrice(): array
+    {
+        return [
+            'amount' => number_format(config('billing.monthly_amount') / 100, 2, '.', ''),
+            'currency' => strtoupper(config('billing.currency')),
+        ];
+    }
+
+    /**
+     * free = never pays (created by a super-admin); awaiting_first_payment = signed up, never paid; active =
+     * inside a paid month; grace = month over but still usable for a few days; expired = locked until paid.
+     */
+    public function billingStatus(): string
+    {
+        return match (true) {
+            ! $this->requires_payment => 'free',
+            $this->paid_until === null => 'awaiting_first_payment',
+            $this->paid_until->isFuture() => 'active',
+            $this->hasPaidAccess() => 'grace',
+            default => 'expired',
+        };
+    }
+
+    /**
+     * When access stops if nobody pays: the end of the paid month plus the grace days.
+     */
+    public function graceEndsAt(): ?CarbonInterface
+    {
+        return $this->paid_until?->copy()->addDays((int) config('billing.grace_days'));
+    }
+
+    /**
+     * Signed up but never paid: the first month is still waiting for payment.
+     */
+    public function isAwaitingFirstPayment(): bool
+    {
+        return $this->requires_payment && $this->paid_until === null;
+    }
+
+    /**
+     * A slug for a new organization: the name's slug, with -2, -3… added while it is taken.
+     */
+    public static function uniqueSlugFor(string $name): string
+    {
+        $base = Str::slug($name) ?: 'organization';
+        $slug = $base;
+
+        for ($suffix = 2; self::where('slug', $slug)->exists(); $suffix++) {
+            $slug = "{$base}-{$suffix}";
+        }
+
+        return $slug;
     }
 
     /**
@@ -72,12 +149,13 @@ class Organization extends Model
     }
 
     /**
-     * Whether the online shop lists products and takes orders: the organization is active, its admin opened
-     * the shop, and the default warehouse that web orders ship from is still active.
+     * Whether the online shop lists products and takes orders: the organization is active and paid up, its
+     * admin opened the shop, and the default warehouse that web orders ship from is still active.
      */
     public function shopIsOpen(): bool
     {
         return $this->status === 'active'
+            && $this->hasPaidAccess()
             && (bool) $this->setting('shop_enabled')
             && $this->defaultWarehouseId() !== null;
     }
@@ -136,6 +214,11 @@ class Organization extends Model
     public function invitations(): HasMany
     {
         return $this->hasMany(OrganizationInvitation::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrganizationPayment::class);
     }
 
     /**

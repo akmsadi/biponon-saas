@@ -36,6 +36,13 @@ class SetCurrentOrganization
 
         $request->attributes->set('organization', $organization);
 
+        // Without a paid month only the billing pages stay open, where an admin can pay.
+        if (! $organization->hasPaidAccess() && ! $request->routeIs('billing.*')) {
+            abort_if($request->expectsJson(), 402, 'This organization has no paid month left.');
+
+            return redirect()->route('billing.show');
+        }
+
         return $next($request);
     }
 }

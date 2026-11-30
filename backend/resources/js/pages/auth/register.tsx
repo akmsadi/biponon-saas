@@ -6,13 +6,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { formatMoney } from '@/lib/money';
 import { login } from '@/routes';
 
 type Props = {
     passwordRules: string;
+    price: { amount: string; currency: string };
 };
 
-export default function Register({ passwordRules }: Props) {
+export default function Register({ passwordRules, price }: Props) {
     return (
         <>
             <Head title="Register" />
@@ -45,12 +47,30 @@ export default function Register({ passwordRules }: Props) {
                             </div>
 
                             <div className="grid gap-2">
+                                <Label htmlFor="organization_name">
+                                    Organization name
+                                </Label>
+                                <Input
+                                    id="organization_name"
+                                    type="text"
+                                    required
+                                    tabIndex={2}
+                                    autoComplete="organization"
+                                    name="organization_name"
+                                    placeholder="Your business name"
+                                />
+                                <InputError
+                                    message={errors.organization_name}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
                                 <Label htmlFor="email">Email address</Label>
                                 <Input
                                     id="email"
                                     type="email"
                                     required
-                                    tabIndex={2}
+                                    tabIndex={3}
                                     autoComplete="email"
                                     name="email"
                                     placeholder="email@example.com"
@@ -63,7 +83,7 @@ export default function Register({ passwordRules }: Props) {
                                 <PasswordInput
                                     id="password"
                                     required
-                                    tabIndex={3}
+                                    tabIndex={4}
                                     autoComplete="new-password"
                                     name="password"
                                     placeholder="Password"
@@ -79,7 +99,7 @@ export default function Register({ passwordRules }: Props) {
                                 <PasswordInput
                                     id="password_confirmation"
                                     required
-                                    tabIndex={4}
+                                    tabIndex={5}
                                     autoComplete="new-password"
                                     name="password_confirmation"
                                     placeholder="Confirm password"
@@ -90,10 +110,32 @@ export default function Register({ passwordRules }: Props) {
                                 />
                             </div>
 
+                            {/* Honeypot: hidden from people, so only bots fill it in. */}
+                            <input
+                                type="text"
+                                name="website"
+                                tabIndex={-1}
+                                autoComplete="off"
+                                aria-hidden="true"
+                                className="hidden"
+                            />
+
+                            <p className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">
+                                Your organization costs{' '}
+                                <span className="font-medium text-foreground">
+                                    {formatMoney(price.amount, price.currency)}{' '}
+                                    per month
+                                </span>
+                                . After you verify your email, you pay for the
+                                first month securely with Stripe. Nothing renews
+                                automatically: you pay again each month to keep
+                                going.
+                            </p>
+
                             <Button
                                 type="submit"
                                 className="mt-2 w-full"
-                                tabIndex={5}
+                                tabIndex={6}
                                 data-test="register-user-button"
                             >
                                 {processing && <Spinner />}
@@ -103,7 +145,7 @@ export default function Register({ passwordRules }: Props) {
 
                         <div className="text-center text-sm text-muted-foreground">
                             Already have an account?{' '}
-                            <TextLink href={login()} tabIndex={6}>
+                            <TextLink href={login()} tabIndex={7}>
                                 Log in
                             </TextLink>
                         </div>
@@ -115,6 +157,6 @@ export default function Register({ passwordRules }: Props) {
 }
 
 Register.layout = {
-    title: 'Create an account',
-    description: 'Enter your details below to create your account',
+    title: 'Create your organization',
+    description: 'Enter your details below to set up your organization',
 };

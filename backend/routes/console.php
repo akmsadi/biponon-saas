@@ -26,6 +26,11 @@ Schedule::command('backup:run --only-db')->dailyAt('02:00')->timezone('Asia/Dhak
 Schedule::command('backup:monitor')->dailyAt('08:00')->timezone('Asia/Dhaka');
 
 /*
+ * Paying organizations do not renew automatically; admins get one email a few days before their paid month ends.
+ */
+Schedule::command('biponon:billing-reminders')->dailyAt('09:00')->timezone('Asia/Dhaka');
+
+/*
  * While the site is in demo mode, visitors log in with the shared demo accounts; rebuilding the demo
  * organization every night undoes whatever they changed.
  */

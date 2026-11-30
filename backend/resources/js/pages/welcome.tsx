@@ -36,7 +36,7 @@ const LANGUAGES: { value: LandingLanguage; label: string }[] = [
 ];
 
 export default function Welcome() {
-    const { auth, name } = usePage().props;
+    const { auth, name, canRegister } = usePage().props;
     const { language, updateLanguage } = useLandingLanguage();
     const copy = landingCopy[language];
 
@@ -141,7 +141,23 @@ export default function Welcome() {
                                     {copy.hero.subtitle}
                                 </p>
                                 <div className="mt-8 flex flex-wrap gap-3">
-                                    <Button asChild size="lg">
+                                    {canRegister && !auth.user && (
+                                        <Button asChild size="lg">
+                                            {/* Plain path: Wayfinder only generates Fortify's register route while registration is on. */}
+                                            <Link href="/register">
+                                                {copy.nav.startNow}
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    <Button
+                                        asChild
+                                        size="lg"
+                                        variant={
+                                            canRegister && !auth.user
+                                                ? 'outline'
+                                                : 'default'
+                                        }
+                                    >
                                         <a href="#request-access">
                                             {copy.nav.requestAccess}
                                         </a>
@@ -159,7 +175,9 @@ export default function Welcome() {
                                     )}
                                 </div>
                                 <p className="mt-4 text-sm text-muted-foreground">
-                                    {copy.hero.note}
+                                    {canRegister
+                                        ? copy.hero.signUpNote
+                                        : copy.hero.note}
                                 </p>
                             </div>
                             <DashboardPreview language={language} />
