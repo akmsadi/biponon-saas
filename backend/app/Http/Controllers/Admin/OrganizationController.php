@@ -46,6 +46,8 @@ class OrganizationController extends Controller
                 'name' => $organization->name,
                 'slug' => $organization->slug,
                 'status' => $organization->status,
+                'billing_status' => $organization->billingStatus(),
+                'paid_until' => $organization->paid_until?->toIso8601String(),
                 'members_count' => $organization->members_count,
                 'created_at' => $organization->created_at?->toIso8601String(),
                 'admins' => $organization->admins->map(fn (User $admin): array => [

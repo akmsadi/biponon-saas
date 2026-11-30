@@ -5,18 +5,30 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn, toUrl } from '@/lib/utils';
+import { edit as editBilling } from '@/routes/organization/settings/billing';
 import { edit as editGeneral } from '@/routes/organization/settings/general';
 import { edit as editInventory } from '@/routes/organization/settings/inventory';
 import { edit as editMembership } from '@/routes/organization/settings/membership';
 import { edit as editShop } from '@/routes/organization/settings/shop';
 import type { NavItem } from '@/types';
 
-const navItems: NavItem[] = [
+const generalItems: NavItem[] = [
     { title: 'General', href: editGeneral(), icon: null },
     { title: 'Inventory defaults', href: editInventory(), icon: null },
     { title: 'Online shop', href: editShop(), icon: null },
-    { title: 'Leave organization', href: editMembership(), icon: null },
 ];
+
+const billingItem: NavItem = {
+    title: 'Billing',
+    href: editBilling(),
+    icon: null,
+};
+
+const leaveItem: NavItem = {
+    title: 'Leave organization',
+    href: editMembership(),
+    icon: null,
+};
 
 /**
  * Sub-navigation for the current organization's settings, mirroring the personal settings layout.
@@ -29,6 +41,12 @@ export default function OrganizationSettingsLayout({
     const current = auth.activeOrganizations.find(
         (org) => org.id === auth.currentOrganizationId,
     );
+    // Billing only for admins of organizations that pay monthly.
+    const navItems = [
+        ...generalItems,
+        ...(auth.can.manageBilling ? [billingItem] : []),
+        leaveItem,
+    ];
 
     return (
         <div className="px-4 py-6">

@@ -21,4 +21,7 @@ return [
     // Days members keep access after the paid month ends, before they are sent to the payment page.
     'grace_days' => (int) env('BILLING_GRACE_DAYS', 3),
 
+    // Admins are emailed once this many days before the paid month ends (biponon:billing-reminders, daily).
+    'reminder_days' => (int) env('BILLING_REMINDER_DAYS', 3),
+
 ];

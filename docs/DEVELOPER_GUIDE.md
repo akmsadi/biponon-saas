@@ -114,7 +114,8 @@ You need PHP 8.3 or newer, Composer, Node.js 22 and MySQL 8 (SQLite works for a 
 
 ## Tenancy, roles and permissions
 
-- **Membership.** Users join organizations through `organization_user` (role `admin`, `manager` or `member`; status `active` or `suspended`). Registration is off (`REGISTRATION_ENABLED=false`), so people join only through `organization_invitations`. These store a SHA-256 hash of the token, expire after 7 days, and allow one pending invitation per email.
+- **Membership.** Users join organizations through `organization_user` (role `admin`, `manager` or `member`; status `active` or `suspended`). People join through `organization_invitations`, which store a SHA-256 hash of the token, expire after 7 days, and allow one pending invitation per email.
+- **Self sign-up and billing.** With `REGISTRATION_ENABLED=true`, Fortify's `/register` (`CreateNewUser`) creates the user and their own organization (they are admin; honeypot, 5 sign-ups a minute per IP). Such organizations have `requires_payment = true` and pay one month at a time through Stripe Checkout in one-time payment mode; nothing renews automatically. `paid_until` is the end of the paid month; `Organization::hasPaidAccess()` allows `BILLING_GRACE_DAYS` more, after which `SetCurrentOrganization` sends members to `/billing` (only `billing.*` routes stay open) and the online shop closes. `StripeCheckout` talks to Stripe through Laravel's HTTP client; `RecordOrganizationPayment` turns a paid session into an `organization_payments` row and moves `paid_until` (row lock + unique session id, so the success page and the `POST /stripe/webhook` backup never both add a month; paying early stacks). The webhook checks Stripe's signature and fetches the session again before trusting it. Admins see **Organization settings → Billing** (history with Stripe receipt links, pay ahead). Organizations created by a super-admin keep `requires_payment = false` and never pay; the demo company is paid a year ahead from each build.
 - **Current organization.** It is kept in the session (`current_organization_id`) and switched with `PUT current-organization`. Users with no active organization go to `/no-organization`; super-admins go to the admin pages instead.
 - **Roles.** Ranks are admin > manager > member, checked with `Organization::roleIncludes($role, 'manager')`. Routes use the `role:manager` or `role:admin` middleware (`EnsureOrganizationRole`); member management uses the `manage-members` gate.
 - **Hiding actions in the UI.** `HandleInertiaRequests` shares `auth.can` flags (`runOperations`, `manageCatalog`, `managePurchasing`, `manageSales`, `viewCosts`, `manageMembers`, `manageSettings`, `administerPlatform`). Pages hide what the user would be refused. The server is still the authority: costs are removed from props and from CSV exports for members.
@@ -154,6 +155,7 @@ The app lives outside the web root. The subdomain's document root (`~/public_htm
 | 01:30 | `backup:clean` | Prunes old local backups |
 | 02:00 | `backup:run --only-db` | Password-protected (AES-256) database zip in `storage/app/private/<BACKUP_NAME>` |
 | 03:00, only in demo mode | `biponon:demo --fresh` | Rebuilds the demo organization |
+| 09:00 | `biponon:billing-reminders` | Emails admins of paying organizations whose month ends within `BILLING_REMINDER_DAYS` (once per paid month, tracked in `payment_reminder_sent_at`) |
 | 08:00 | `backup:monitor` | Emails `BACKUP_NOTIFICATION_EMAIL` if the backup is missing or unhealthy |
 
 After each successful backup, `QueueBackupUploadToDropbox` queues `UploadBackupToDropbox`. That job trades the refresh token for an access token and uploads the zip, retrying after 1 and 5 minutes. After uploading it keeps only the newest `DROPBOX_KEEP_BACKUPS` zips in the folder (by Dropbox upload time) and deletes the rest; other files there are left alone. A failed clean-up is logged but does not fail the job, so the zip is never uploaded twice.
@@ -163,7 +165,11 @@ After each successful backup, `QueueBackupUploadToDropbox` queues `UploadBackupT
 | Key | Value or purpose |
 | --- | --- |
 | `INERTIA_SSR_ENABLED` | `false` (no Node process on the host) |
-| `REGISTRATION_ENABLED` | `false` (invitation only) |
+| `REGISTRATION_ENABLED` | `true` = self sign-up with monthly Stripe payment; `false` = invitation only |
+| `STRIPE_API_SECRET`, `STRIPE_WEBHOOK_SECRET` | Stripe secret key (`sk_…`) and the webhook endpoint's signing secret (`whsec_…`) |
+| `STRIPE_REGULAR_PRODUCT` | Optional Stripe product (`prod_…`) the monthly charge is filed under |
+| `BILLING_MONTHLY_AMOUNT`, `BILLING_CURRENCY` | Price of one month in the smallest unit (default `5000` = $50.00) and currency (default `usd`) |
+| `BILLING_GRACE_DAYS`, `BILLING_REMINDER_DAYS` | Days of access after the paid month ends (default 3); reminder email this many days before (default 3) |
 | `QUEUE_CONNECTION` | `database` |
 | `DB_DUMP_PATH` | Folder holding `mysqldump` on the server |
 | `BACKUP_NAME`, `BACKUP_NOTIFICATION_EMAIL`, `BACKUP_ARCHIVE_PASSWORD` | Backup folder, failure alerts, zip password |

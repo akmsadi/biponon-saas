@@ -117,6 +117,21 @@ class ShopApiTest extends TestCase
         $this->getJson(route('api.v1.shops.products.show', ['demo-fashion', $product->slug]))->assertNotFound();
     }
 
+    public function test_the_shop_closes_once_a_paying_organization_runs_out_of_paid_time(): void
+    {
+        $this->freezeSecond();
+        $this->listedProduct('Classic Tee');
+        $this->shop->forceFill(['requires_payment' => true, 'paid_until' => now()->subDays(2)])->save();
+
+        // Still inside the grace days.
+        $this->getJson(route('api.v1.shops.products.index', 'demo-fashion'))->assertOk();
+
+        $this->travel(2)->days();
+
+        $this->getJson(route('api.v1.shops.show', 'demo-fashion'))->assertJsonPath('data.open', false);
+        $this->getJson(route('api.v1.shops.products.index', 'demo-fashion'))->assertNotFound();
+    }
+
     public function test_the_product_grid_lists_only_shop_products_with_an_orderable_variant(): void
     {
         $tee = $this->listedProduct('Classic Tee', ['1500.00', '1200.00']);

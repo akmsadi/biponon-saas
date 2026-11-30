@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -39,6 +40,7 @@ class Organization extends Model
             'settings' => 'array',
             'requires_payment' => 'boolean',
             'paid_until' => 'datetime',
+            'payment_reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -52,8 +54,7 @@ class Organization extends Model
             return true;
         }
 
-        return $this->paid_until !== null
-            && now()->lessThan($this->paid_until->copy()->addDays((int) config('billing.grace_days')));
+        return $this->paid_until !== null && now()->lessThan($this->graceEndsAt());
     }
 
     /**
@@ -67,6 +68,29 @@ class Organization extends Model
             'amount' => number_format(config('billing.monthly_amount') / 100, 2, '.', ''),
             'currency' => strtoupper(config('billing.currency')),
         ];
+    }
+
+    /**
+     * free = never pays (created by a super-admin); awaiting_first_payment = signed up, never paid; active =
+     * inside a paid month; grace = month over but still usable for a few days; expired = locked until paid.
+     */
+    public function billingStatus(): string
+    {
+        return match (true) {
+            ! $this->requires_payment => 'free',
+            $this->paid_until === null => 'awaiting_first_payment',
+            $this->paid_until->isFuture() => 'active',
+            $this->hasPaidAccess() => 'grace',
+            default => 'expired',
+        };
+    }
+
+    /**
+     * When access stops if nobody pays: the end of the paid month plus the grace days.
+     */
+    public function graceEndsAt(): ?CarbonInterface
+    {
+        return $this->paid_until?->copy()->addDays((int) config('billing.grace_days'));
     }
 
     /**
@@ -125,12 +149,13 @@ class Organization extends Model
     }
 
     /**
-     * Whether the online shop lists products and takes orders: the organization is active, its admin opened
-     * the shop, and the default warehouse that web orders ship from is still active.
+     * Whether the online shop lists products and takes orders: the organization is active and paid up, its
+     * admin opened the shop, and the default warehouse that web orders ship from is still active.
      */
     public function shopIsOpen(): bool
     {
         return $this->status === 'active'
+            && $this->hasPaidAccess()
             && (bool) $this->setting('shop_enabled')
             && $this->defaultWarehouseId() !== null;
     }

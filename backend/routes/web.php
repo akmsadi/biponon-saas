@@ -143,6 +143,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('inventory', [SettingsController::class, 'updateInventory'])->middleware('role:admin')->name('inventory.update');
             Route::get('shop', [SettingsController::class, 'editShop'])->name('shop.edit');
             Route::put('shop', [SettingsController::class, 'updateShop'])->middleware('role:admin')->name('shop.update');
+            Route::get('billing', [BillingController::class, 'edit'])->middleware('role:admin')->name('billing.edit');
             Route::get('membership', [SettingsController::class, 'editMembership'])->name('membership.edit');
             Route::delete('membership', [SettingsController::class, 'leave'])->name('membership.destroy');
         });

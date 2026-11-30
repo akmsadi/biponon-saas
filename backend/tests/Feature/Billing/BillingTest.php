@@ -107,7 +107,8 @@ class BillingTest extends TestCase
         $admin = $this->memberOf($organization);
 
         $this->actingAs($admin)->get(route('dashboard'))->assertOk();
-        $this->actingAs($admin)->get(route('billing.show'))
+        $this->actingAs($admin)->get(route('billing.show'))->assertRedirect(route('organization.settings.billing.edit'));
+        $this->actingAs($admin)->get(route('organization.settings.billing.edit'))
             ->assertInertia(fn (Assert $page) => $page->where('status', 'grace'));
 
         $this->travel(2)->days();
@@ -206,7 +207,8 @@ class BillingTest extends TestCase
         Http::fake([self::SESSION_URL => Http::response($this->paidSession($organization))]);
 
         $this->actingAs($this->memberOf($organization))
-            ->get(route('billing.success', ['session_id' => 'cs_test_123']));
+            ->get(route('billing.success', ['session_id' => 'cs_test_123']))
+            ->assertRedirect(route('organization.settings.billing.edit'));
 
         $this->assertTrue($organization->refresh()->paid_until->equalTo($paidUntil->copy()->addMonthNoOverflow()));
     }
@@ -285,5 +287,48 @@ class BillingTest extends TestCase
         ])->assertOk();
 
         Http::assertNothingSent();
+    }
+
+    public function test_admins_see_billing_with_their_payment_history(): void
+    {
+        $organization = Organization::factory()->requiresPayment(now()->addDays(20))->create();
+        $admin = $this->memberOf($organization);
+        OrganizationPayment::factory()->for($organization)->create([
+            'paid_by' => $admin->id,
+            'paid_at' => now()->subDays(40),
+            'receipt_url' => 'https://pay.stripe.com/receipts/old',
+        ]);
+        $latest = OrganizationPayment::factory()->for($organization)->create(['paid_at' => now()->subDays(10)]);
+        OrganizationPayment::factory()->create();
+
+        $this->actingAs($admin)
+            ->get(route('organization.settings.billing.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('organization/settings/billing')
+                ->where('status', 'active')
+                ->where('auth.can.manageBilling', true)
+                ->has('payments', 2)
+                ->where('payments.0.id', $latest->id)
+                ->where('payments.0.amount', '50.00')
+                ->where('payments.0.currency', 'USD')
+                ->where('payments.1.paid_by', $admin->name)
+                ->where('payments.1.receipt_url', 'https://pay.stripe.com/receipts/old'));
+    }
+
+    public function test_billing_is_for_admins_of_paying_organizations_only(): void
+    {
+        $paying = Organization::factory()->requiresPayment(now()->addDays(20))->create();
+        $manager = $this->memberOf($paying, 'manager');
+
+        $this->actingAs($manager)->get(route('organization.settings.billing.edit'))->assertForbidden();
+        $this->actingAs($manager)->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('auth.can.manageBilling', false));
+
+        $freeAdmin = $this->memberOf(Organization::factory()->create());
+
+        $this->actingAs($freeAdmin)->get(route('organization.settings.billing.edit'))->assertNotFound();
+        $this->actingAs($freeAdmin)->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('auth.can.manageBilling', false));
     }
 }

@@ -32,6 +32,7 @@ export type Permissions = {
     viewCosts: boolean;
     manageMembers: boolean;
     manageSettings: boolean;
+    manageBilling: boolean;
     administerPlatform: boolean;
 };
 

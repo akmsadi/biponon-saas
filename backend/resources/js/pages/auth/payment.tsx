@@ -5,15 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useDateFormat } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
-import { dashboard, logout } from '@/routes';
+import { logout } from '@/routes';
 
-type Status = 'awaiting_first_payment' | 'active' | 'grace' | 'expired';
+type Status = 'awaiting_first_payment' | 'expired';
 
 type Props = {
     organization: { name: string };
     status: Status;
     paidUntil: string | null;
-    graceEndsAt: string | null;
     price: { amount: string; currency: string };
     canPay: boolean;
 };
@@ -22,7 +21,6 @@ export default function Payment({
     organization,
     status,
     paidUntil,
-    graceEndsAt,
     price,
     canPay,
 }: Props) {
@@ -31,8 +29,6 @@ export default function Payment({
 
     const message: Record<Status, string> = {
         awaiting_first_payment: `${organization.name} is ready. Pay for the first month to start using it.`,
-        active: `${organization.name} is paid until ${formatDate(paidUntil)}. Paying now adds another month after that.`,
-        grace: `${organization.name}'s paid month ended on ${formatDate(paidUntil)}. Pay before ${formatDate(graceEndsAt)} to keep using it.`,
         expired: `${organization.name}'s paid month ended on ${formatDate(paidUntil)}. Pay for another month to open it again. All your data is kept.`,
     };
 
@@ -69,17 +65,11 @@ export default function Payment({
                     </p>
                 )}
 
-                {status === 'active' || status === 'grace' ? (
-                    <Button variant="ghost" asChild>
-                        <Link href={dashboard()}>Back to dashboard</Link>
-                    </Button>
-                ) : (
-                    <Button variant="ghost" asChild>
-                        <Link href={logout()} as="button">
-                            Log out
-                        </Link>
-                    </Button>
-                )}
+                <Button variant="ghost" asChild>
+                    <Link href={logout()} as="button">
+                        Log out
+                    </Link>
+                </Button>
             </div>
         </>
     );

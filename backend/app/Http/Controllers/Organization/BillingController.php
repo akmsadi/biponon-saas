@@ -7,6 +7,7 @@ use App\Actions\Billing\StripeCheckout;
 use App\Concerns\ScopesToOrganization;
 use App\Http\Controllers\Controller;
 use App\Models\Organization;
+use App\Models\OrganizationPayment;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,21 +23,59 @@ class BillingController extends Controller
 {
     use ScopesToOrganization;
 
+    /**
+     * The locked page members see while the organization has no paid month. Once paid up, admins go to the
+     * Billing settings page and everyone else to the dashboard.
+     */
     public function show(Request $request): Response|RedirectResponse
     {
         $organization = $this->organization($request);
 
-        if (! $organization->requires_payment) {
-            return to_route('dashboard');
+        if ($organization->hasPaidAccess()) {
+            return $organization->requires_payment && $this->roleIncludes($request, 'admin')
+                ? to_route('organization.settings.billing.edit')
+                : to_route('dashboard');
         }
 
         return Inertia::render('auth/payment', [
             'organization' => ['name' => $organization->name],
-            'status' => $this->status($organization),
+            'status' => $organization->billingStatus(),
             'paidUntil' => $organization->paid_until?->toIso8601String(),
-            'graceEndsAt' => $organization->paid_until?->copy()->addDays((int) config('billing.grace_days'))->toIso8601String(),
             'price' => Organization::monthlyPrice(),
             'canPay' => $this->roleIncludes($request, 'admin'),
+        ]);
+    }
+
+    /**
+     * Billing in the organization settings: the paid period, paying ahead, and every payment with its receipt.
+     */
+    public function edit(Request $request): Response
+    {
+        $organization = $this->organization($request);
+
+        abort_unless($organization->requires_payment, 404);
+
+        return Inertia::render('organization/settings/billing', [
+            'status' => $organization->billingStatus(),
+            'paidUntil' => $organization->paid_until?->toIso8601String(),
+            'graceEndsAt' => $organization->graceEndsAt()?->toIso8601String(),
+            'price' => Organization::monthlyPrice(),
+            'payments' => $organization->payments()
+                ->with('payer:id,name')
+                ->latest('paid_at')
+                ->latest('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (OrganizationPayment $payment): array => [
+                    'id' => $payment->id,
+                    'paid_at' => $payment->paid_at->toIso8601String(),
+                    'period_starts_at' => $payment->period_starts_at->toIso8601String(),
+                    'period_ends_at' => $payment->period_ends_at->toIso8601String(),
+                    'amount' => number_format($payment->amount / 100, 2, '.', ''),
+                    'currency' => strtoupper($payment->currency),
+                    'paid_by' => $payment->payer?->name,
+                    'receipt_url' => $payment->receipt_url,
+                ]),
         ]);
     }
 
@@ -87,6 +126,9 @@ class BillingController extends Controller
 
         abort_unless(($session['metadata']['organization_id'] ?? null) === (string) $organization->id, 404);
 
+        // Paying while locked out opens the dashboard; paying ahead returns to the Billing page.
+        $wasLocked = ! $organization->hasPaidAccess();
+
         if ($recordPayment->handle($session) === null) {
             Inertia::flash('toast', ['type' => 'info', 'message' => __('Your payment is still being processed. This page updates once Stripe confirms it.')]);
 
@@ -97,20 +139,6 @@ class BillingController extends Controller
             'date' => $organization->refresh()->paid_until->timezone($organization->setting('timezone'))->format('j M Y'),
         ])]);
 
-        return to_route('dashboard');
-    }
-
-    /**
-     * awaiting_first_payment = signed up, never paid; active = inside a paid month; grace = month over but still
-     * usable for a few days; expired = locked until the next payment.
-     */
-    private function status(Organization $organization): string
-    {
-        return match (true) {
-            $organization->isAwaitingFirstPayment() => 'awaiting_first_payment',
-            $organization->paid_until->isFuture() => 'active',
-            $organization->hasPaidAccess() => 'grace',
-            default => 'expired',
-        };
+        return $wasLocked ? to_route('dashboard') : to_route('organization.settings.billing.edit');
     }
 }

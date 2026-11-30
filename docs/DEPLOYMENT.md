@@ -321,6 +321,42 @@ Free plan: 3,000 emails a month, 100 a day.
 Sent mail, bounces and spam complaints are listed in Resend → **Emails**. `MAIL_MAILER=log` writes
 emails to `storage/logs` instead (invitation links can always be copied from the dialog).
 
+## Self sign-up and Stripe payments
+
+With `REGISTRATION_ENABLED=true`, anyone can sign up at `/register`, which creates their organization.
+It pays one month at a time through Stripe Checkout ($50 by default); nothing renews automatically.
+Organizations created by a super-admin never pay.
+
+**Setup (once per mode: do it in Stripe test mode first, then again in live mode):**
+1. Stripe → **Developers → API keys**: copy the secret key (`sk_test_…` / `sk_live_…`).
+2. Stripe → **Developers → Webhooks → Add endpoint** (newer dashboards: **Workbench → Webhooks →
+   Create an event destination**):
+   - URL: `https://saas-backend.mypersonalwork.com/stripe/webhook`
+   - Events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`
+   - After saving, **Reveal** the signing secret (`whsec_…`).
+3. Server `backend/.env`:
+
+   ```
+   REGISTRATION_ENABLED=true
+   STRIPE_API_SECRET=sk_live_...
+   STRIPE_WEBHOOK_SECRET=whsec_...
+   STRIPE_REGULAR_PRODUCT=prod_...   # optional
+   BILLING_MONTHLY_AMOUNT=5000
+   BILLING_CURRENCY=usd
+   ```
+
+   Then `php artisan optimize`.
+4. Test: sign up with a test account, pay, and check Stripe → **Webhooks → (endpoint)** shows the
+   event delivered with `200`. The organization's paid-until date appears in **Organizations**.
+
+The payment is checked with Stripe when the payer returns to the site; the webhook is the backup for
+payers who close the tab first. Both record the same payment once. Admins get a reminder email 3 days
+before their month ends (`biponon:billing-reminders`, daily via cron), keep access for 3 grace days
+after it ends, and are then sent to the payment page. Their data is never deleted.
+
+**Local testing:** `stripe listen --forward-to http://backend.biponon.local/stripe/webhook` (Stripe CLI)
+prints a `whsec_…` for `STRIPE_WEBHOOK_SECRET`. Test card `4242 4242 4242 4242`, any future date and CVC.
+
 ## When something breaks
 
 - Errors: `storage/logs/laravel-<date>.log` (only errors are logged).
