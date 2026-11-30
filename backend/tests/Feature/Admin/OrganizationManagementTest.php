@@ -48,6 +48,24 @@ class OrganizationManagementTest extends TestCase
         $this->assertSame('active', $organization->fresh()->status);
     }
 
+    public function test_the_list_shows_whether_each_organization_pays_and_until_when(): void
+    {
+        $this->freezeSecond();
+        Organization::factory()->create(['name' => 'A Free']);
+        Organization::factory()->requiresPayment()->create(['name' => 'B Pending']);
+        Organization::factory()->requiresPayment(now()->addDays(9))->create(['name' => 'C Paid']);
+        Organization::factory()->requiresPayment(now()->subDays(10))->create(['name' => 'D Expired']);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.organizations.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('organizations.data.0.billing_status', 'free')
+                ->where('organizations.data.1.billing_status', 'awaiting_first_payment')
+                ->where('organizations.data.2.billing_status', 'active')
+                ->where('organizations.data.2.paid_until', now()->addDays(9)->toIso8601String())
+                ->where('organizations.data.3.billing_status', 'expired'));
+    }
+
     public function test_the_list_shows_admins_pending_invitations_and_active_member_counts_without_inventory_data(): void
     {
         $acme = Organization::factory()->create(['name' => 'Acme']);

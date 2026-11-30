@@ -41,6 +41,17 @@ return [
         'keep_backups' => (int) env('DROPBOX_KEEP_BACKUPS', 7),
     ],
 
+    /*
+     * Monthly payments for self-registered organizations go through Stripe Checkout. The webhook secret
+     * (whsec_…) comes from the webhook endpoint set up in the Stripe dashboard. The product (prod_…) names
+     * the charge on Stripe's receipts and reports; without one, Checkout names it "{app name} — one month".
+     */
+    'stripe' => [
+        'secret' => env('STRIPE_API_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'monthly_product' => env('STRIPE_REGULAR_PRODUCT'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -33,6 +33,13 @@ type Organization = {
     name: string;
     slug: string;
     status: string;
+    billing_status:
+        | 'free'
+        | 'awaiting_first_payment'
+        | 'active'
+        | 'grace'
+        | 'expired';
+    paid_until: string | null;
     members_count: number;
     created_at: string | null;
     admins: { name: string; email: string }[];
@@ -55,6 +62,32 @@ type Props = {
     filters: { search: string };
     prefill: Prefill | null;
 };
+
+/** Self-registered organizations pay monthly; the rest never pay. */
+function BillingCell({ organization }: { organization: Organization }) {
+    switch (organization.billing_status) {
+        case 'free':
+            return <span className="text-muted-foreground">Free</span>;
+        case 'awaiting_first_payment':
+            return <Badge variant="outline">Awaiting payment</Badge>;
+        case 'active':
+            return (
+                <span>Paid until {formatDate(organization.paid_until)}</span>
+            );
+        case 'grace':
+            return (
+                <span className="text-amber-700 dark:text-amber-400">
+                    Overdue since {formatDate(organization.paid_until)}
+                </span>
+            );
+        case 'expired':
+            return (
+                <span className="text-destructive">
+                    Expired {formatDate(organization.paid_until)}
+                </span>
+            );
+    }
+}
 
 function formatDate(value: string | null): string {
     return value
@@ -166,6 +199,9 @@ export default function Organizations({
                                     Status
                                 </th>
                                 <th className="px-4 py-3 font-medium">
+                                    Billing
+                                </th>
+                                <th className="px-4 py-3 font-medium">
                                     Created
                                 </th>
                                 <th className="px-4 py-3">
@@ -177,7 +213,7 @@ export default function Organizations({
                             {organizations.data.length === 0 && (
                                 <tr>
                                     <td
-                                        colSpan={6}
+                                        colSpan={7}
                                         className="px-4 py-10 text-center text-muted-foreground"
                                     >
                                         {filters.search
@@ -219,6 +255,11 @@ export default function Organizations({
                                                 ? 'Active'
                                                 : 'Suspended'}
                                         </Badge>
+                                    </td>
+                                    <td className="px-4 py-3 whitespace-nowrap">
+                                        <BillingCell
+                                            organization={organization}
+                                        />
                                     </td>
                                     <td className="px-4 py-3 text-muted-foreground">
                                         {formatDate(organization.created_at)}

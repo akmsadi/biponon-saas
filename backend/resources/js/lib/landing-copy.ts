@@ -16,6 +16,7 @@ type LandingCopy = {
         logIn: string;
         dashboard: string;
         requestAccess: string;
+        startNow: string;
         language: string;
     };
     hero: {
@@ -23,6 +24,8 @@ type LandingCopy = {
         title: string;
         subtitle: string;
         note: string;
+        /** Replaces `note` while self sign-up (registration) is on. */
+        signUpNote: string;
     };
     preview: {
         unitsInStock: string;
@@ -81,6 +84,7 @@ export const landingCopy: Record<LandingLanguage, LandingCopy> = {
             logIn: 'Log in',
             dashboard: 'Dashboard',
             requestAccess: 'Request access',
+            startNow: 'Start now',
             language: 'Language',
         },
         hero: {
@@ -89,6 +93,8 @@ export const landingCopy: Record<LandingLanguage, LandingCopy> = {
             subtitle:
                 'Biponon keeps stock, purchasing and sales in one place, across every warehouse, for your whole team.',
             note: 'Invitation only. We set up your organization for you.',
+            signUpNote:
+                'Sign up and pay by card, one month at a time. Nothing renews automatically.',
         },
         preview: {
             unitsInStock: 'Units in stock',
@@ -184,6 +190,7 @@ export const landingCopy: Record<LandingLanguage, LandingCopy> = {
             logIn: 'লগ ইন',
             dashboard: 'ড্যাশবোর্ড',
             requestAccess: 'অ্যাক্সেসের অনুরোধ',
+            startNow: 'এখনই শুরু করুন',
             language: 'ভাষা',
         },
         hero: {
@@ -192,6 +199,8 @@ export const landingCopy: Record<LandingLanguage, LandingCopy> = {
             subtitle:
                 'Biponon আপনার স্টক, ক্রয় আর বিক্রয় এক জায়গায় রাখে, প্রতিটি গুদামে, আপনার পুরো টিমের জন্য।',
             note: 'শুধু আমন্ত্রণের মাধ্যমে। আপনার প্রতিষ্ঠান আমরাই সেটআপ করে দিই।',
+            signUpNote:
+                'সাইন আপ করে কার্ডে এক মাস করে পেমেন্ট করুন। স্বয়ংক্রিয়ভাবে নবায়ন হয় না।',
         },
         preview: {
             unitsInStock: 'স্টকে মোট ইউনিট',

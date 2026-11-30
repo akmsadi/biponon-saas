@@ -19,6 +19,7 @@ use App\Http\Controllers\Operations\DispatchStockController;
 use App\Http\Controllers\Operations\ReceiveStockController;
 use App\Http\Controllers\Operations\ReturnStockController;
 use App\Http\Controllers\Operations\TransferStockController;
+use App\Http\Controllers\Organization\BillingController;
 use App\Http\Controllers\Organization\InvitationController;
 use App\Http\Controllers\Organization\MemberController;
 use App\Http\Controllers\Organization\SettingsController;
@@ -33,12 +34,16 @@ use App\Http\Controllers\Sales\CustomerController;
 use App\Http\Controllers\Sales\SalesOrderController;
 use App\Http\Controllers\Sales\SalesOrderDispatchController;
 use App\Http\Controllers\Sales\SalesOrderReturnController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 // The landing page's request access form; rate limited per visitor in the controller.
 Route::post('access-requests', [AccessRequestController::class, 'store'])->name('access-requests.store');
+
+// Signed by Stripe instead of carrying a CSRF token (excluded in bootstrap/app.php).
+Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
 
 Route::get('invitations/{token}', [InvitationAcceptanceController::class, 'show'])->name('invitations.show');
 Route::post('invitations/{token}/register', [InvitationAcceptanceController::class, 'register'])
@@ -64,6 +69,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Everything that shows organization data goes in here
     Route::middleware('organization')->group(function () {
         Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+        // Monthly payment; the only pages left open while an organization has no paid month (see SetCurrentOrganization).
+        Route::prefix('billing')->name('billing.')->group(function () {
+            Route::get('/', [BillingController::class, 'show'])->name('show');
+            Route::post('checkout', [BillingController::class, 'checkout'])->middleware(['role:admin', 'throttle:10,1'])->name('checkout');
+            Route::get('success', [BillingController::class, 'success'])->name('success');
+        });
 
         // Everyone views the catalog and warehouses; managers and admins change them.
         Route::prefix('catalog')->name('catalog.')->group(function () {
@@ -131,6 +143,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('inventory', [SettingsController::class, 'updateInventory'])->middleware('role:admin')->name('inventory.update');
             Route::get('shop', [SettingsController::class, 'editShop'])->name('shop.edit');
             Route::put('shop', [SettingsController::class, 'updateShop'])->middleware('role:admin')->name('shop.update');
+            Route::get('billing', [BillingController::class, 'edit'])->middleware('role:admin')->name('billing.edit');
             Route::get('membership', [SettingsController::class, 'editMembership'])->name('membership.edit');
             Route::delete('membership', [SettingsController::class, 'leave'])->name('membership.destroy');
         });

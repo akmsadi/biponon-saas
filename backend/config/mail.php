@@ -115,4 +115,11 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    /*
+     * Local development only: every email goes to this one address instead of its real recipients, so
+     * test sign-ups and invitations with made-up addresses still arrive somewhere you can read them.
+     * Ignored outside APP_ENV=local.
+     */
+    'always_to' => env('MAIL_ALWAYS_TO'),
+
 ];

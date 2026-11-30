@@ -84,7 +84,7 @@ class HandleInertiaRequests extends Middleware
      * Pages outside the `organization` middleware get no organization permissions. `administerPlatform` does not
      * depend on the organization.
      *
-     * @return array{runOperations: bool, manageCatalog: bool, manageWarehouses: bool, managePurchasing: bool, manageSales: bool, viewCosts: bool, manageMembers: bool, manageSettings: bool, administerPlatform: bool}
+     * @return array{runOperations: bool, manageCatalog: bool, manageWarehouses: bool, managePurchasing: bool, manageSales: bool, viewCosts: bool, manageMembers: bool, manageSettings: bool, manageBilling: bool, administerPlatform: bool}
      */
     private function permissions(Request $request): array
     {
@@ -99,6 +99,9 @@ class HandleInertiaRequests extends Middleware
             'viewCosts' => Organization::roleIncludes($role, 'manager'),
             'manageMembers' => Organization::roleIncludes($role, 'admin'),
             'manageSettings' => Organization::roleIncludes($role, 'admin'),
+            // Only organizations that signed themselves up pay; super-admin-created ones have no Billing page.
+            'manageBilling' => Organization::roleIncludes($role, 'admin')
+                && (bool) $request->attributes->get('organization')?->requires_payment,
             'administerPlatform' => $request->user()?->isSuperAdmin() ?? false,
         ];
     }
